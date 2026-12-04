@@ -1,11 +1,11 @@
-/* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。 */
+/* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
+ * 促銷更新：移除滿 999 贈品，改為任意金額（有商品）+$150 可換購任意保護盒。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
   shipping: 60,
-  // 滿額贈設定（不含運費滿 999 送 T 牌保護盒，排除 K441、K619）
-  giftThreshold: 999,
-  giftExcludedIds: ['K441', 'K619'],
+  // 任意金額 +$150 換購保護盒設定
+  upgradeBoxPrice: 150,
   // 原創設計各子系列專屬 BANNER 預留區（之後填入圖片網址就會自動顯示）
   subSeriesBanners: {
     '台灣系列': '',
@@ -731,19 +731,18 @@ window.CCOOL_SHOP = {
     const $ = (id) => root.querySelector('#' + id),
       products = config.products,
       addon = config.addon,
-      giftThreshold = config.giftThreshold || 999,
-      giftExcludedIds = config.giftExcludedIds || ['K441', 'K619'],
+      upgradeBoxPrice = Number.isFinite(config.upgradeBoxPrice) ? config.upgradeBoxPrice : 150,
       subSeriesBanners = config.subSeriesBanners || {},
-      giftOptions = products.filter(
-        (p) => p.series === 'T牌保護盒' && !giftExcludedIds.includes(p.id)
-      ),
+      // 任意金額 +$150 可換購所有 T牌保護盒（不再排除 K441、K619）
+      upgradeBoxOptions = products.filter((p) => p.series === 'T牌保護盒'),
       map = new Map(products.map((p) => [p.id, p]));
     if (addon) map.set(addon.id, addon);
 
     const money = (n) => 'NT$' + n.toLocaleString('zh-TW'),
       key = 'ccool-cart-v39',
-      giftKey = 'ccool-gift-v1',
+      upgradeKey = 'ccool-upgrade-box-v1',
       SEP = '|',
+      UPGRADE_SEP = '::UPGRADE::',
       addonCartKey = addon ? addon.id + SEP + addon.model : '';
 
     const esc = (s) =>
@@ -759,29 +758,93 @@ window.CCOOL_SHOP = {
           }[c])
       );
     let cart = {},
-      selectedGiftId = '',
+      upgradeBoxes = {}, // { [productId]: qty }
       timer,
       purchaseTracked = false;
+
+    function isUpgradeKey(ck) {
+      return ck.startsWith(UPGRADE_SEP);
+    }
+
+    function makeUpgradeKey(productId) {
+      return UPGRADE_SEP + productId;
+    }
+
+    function parseUpgradeKey(ck) {
+      return ck.slice(UPGRADE_SEP.length);
+    }
+
+    function getUpgradeItems() {
+      return Object.entries(upgradeBoxes)
+        .map(([id, qty]) => {
+          const p = map.get(id);
+          if (!p || !Number.isInteger(qty) || qty <= 0) return null;
+          return {
+            ...p,
+            id,
+            qty,
+            unitPrice: upgradeBoxPrice,
+            cartKey: makeUpgradeKey(id),
+          };
+        })
+        .filter(Boolean);
+    }
+
+    function totals() {
+      const list = rows();
+      const baseCount = list.reduce((s, item) => s + item.qty, 0);
+      const upgrades = baseCount > 0 ? getUpgradeItems() : [];
+      const upgradeCount = upgrades.reduce((s, u) => s + u.qty, 0);
+      const count = baseCount + upgradeCount;
+
+      let clearanceQty = 0;
+      let otherSub = 0;
+
+      list.forEach((item) => {
+        if (item.series === '絕版品出清') {
+          clearanceQty += item.qty;
+        } else {
+          otherSub += item.price * item.qty;
+        }
+      });
+
+      let clearanceSub = 0;
+      if (clearanceQty > 0) {
+        const pairs = Math.floor(clearanceQty / 2);
+        const singles = clearanceQty % 2;
+        clearanceSub = pairs * 799 + singles * 499;
+      }
+
+      const upgradeSub = upgradeCount * upgradeBoxPrice;
+      const sub = otherSub + clearanceSub + upgradeSub;
+      const fee = count ? config.shipping : 0;
+      return { count, baseCount, upgradeCount, sub, upgradeSub, fee, total: sub + fee, clearanceQty };
+    }
 
     function trackPurchase() {
       if (purchaseTracked) return;
       const t = totals();
       const list = rows();
+      const upgrades = t.baseCount > 0 ? getUpgradeItems() : [];
       if (!t.count) return;
+      const contentIds = [
+        ...list.map((item) => item.displayId || item.id),
+        ...upgrades.map((u) => u.id + '_UPGRADE'),
+      ];
       if (typeof window.fbq === 'function') {
         window.fbq('track', 'Purchase', {
-          value: t.sub, // 純商品小計（不含運費）
+          value: t.sub, // 純商品小計（含 +$150 換購，不含運費）
           currency: 'TWD',
           num_items: t.count,
           content_type: 'product',
-          content_ids: list.map((item) => item.displayId || item.id),
+          content_ids: contentIds,
         });
       }
       if (typeof window.gtag === 'function') {
         window.gtag('event', 'purchase', {
           transaction_id: 'ORDER_' + Date.now(),
           currency: 'TWD',
-          value: t.sub, // 純商品小計（不含運費）
+          value: t.sub,
         });
       }
       purchaseTracked = true;
@@ -802,16 +865,19 @@ window.CCOOL_SHOP = {
           cart[k] = n;
         }
       }
-      const savedGift = localStorage.getItem(giftKey) || '';
-      if (giftOptions.some((g) => g.id === savedGift)) {
-        selectedGiftId = savedGift;
+      const savedUpgrades = JSON.parse(localStorage.getItem(upgradeKey) || '{}');
+      for (const id in savedUpgrades) {
+        const n = Number(savedUpgrades[id]);
+        if (upgradeBoxOptions.some((g) => g.id === id) && Number.isInteger(n) && n > 0 && n <= 99) {
+          upgradeBoxes[id] = n;
+        }
       }
     } catch (error) {}
 
     function persist() {
       try {
         localStorage.setItem(key, JSON.stringify(cart));
-        localStorage.setItem(giftKey, selectedGiftId);
+        localStorage.setItem(upgradeKey, JSON.stringify(upgradeBoxes));
       } catch (error) {}
     }
     function notify(text) {
@@ -821,10 +887,10 @@ window.CCOOL_SHOP = {
       timer = setTimeout(() => $('ccs-toast').classList.remove('show'), 2400);
     }
     root.querySelectorAll('[data-logo]').forEach((img) => (img.src = config.logo));
-    
+
     // 自訂系列順序：原創設計排第一，其餘依序排列
     const rawSeries = [...new Set(products.map((p) => p.series))];
-    const series = ['原創設計', ...rawSeries.filter(s => s !== '原創設計')];
+    const series = ['原創設計', ...rawSeries.filter((s) => s !== '原創設計')];
 
     // 原創設計子系列順序
     const originalSubSeriesOrder = [
@@ -838,10 +904,10 @@ window.CCOOL_SHOP = {
       '銀刻LOGO',
       '聯名款',
     ];
-    const existingSubSeries = [...new Set(products.filter(p => p.series === '原創設計' && p.subSeries).map(p => p.subSeries))];
+    const existingSubSeries = [...new Set(products.filter((p) => p.series === '原創設計' && p.subSeries).map((p) => p.subSeries))];
     const originalSubSeries = [
-      ...originalSubSeriesOrder.filter(s => existingSubSeries.includes(s)),
-      ...existingSubSeries.filter(s => !originalSubSeriesOrder.includes(s)),
+      ...originalSubSeriesOrder.filter((s) => existingSubSeries.includes(s)),
+      ...existingSubSeries.filter((s) => !originalSubSeriesOrder.includes(s)),
     ];
 
     let currentSeriesIndex = 0; // 0 代表全部商品
@@ -906,7 +972,7 @@ window.CCOOL_SHOP = {
       $('ccs-grid').before(subBannerContainer);
     }
 
-    // 在購物車區塊內（小計上方）建立固定的「推進器加購專區」與「滿額贈專區」
+    // 在購物車區塊內（小計上方）建立固定的「推進器加購專區」與「任意金額 +$150 換購保護盒專區」
     const totalsEl = root.querySelector('.ccs-totals');
     let cartAddonContainer = root.querySelector('#ccs-cart-addon');
     if (!cartAddonContainer && addon) {
@@ -917,7 +983,7 @@ window.CCOOL_SHOP = {
     }
 
     let cartGiftContainer = root.querySelector('#ccs-cart-gift');
-    if (!cartGiftContainer && giftOptions.length > 0) {
+    if (!cartGiftContainer && upgradeBoxOptions.length > 0) {
       cartGiftContainer = document.createElement('div');
       cartGiftContainer.id = 'ccs-cart-gift';
       if (totalsEl) totalsEl.before(cartGiftContainer);
@@ -1002,9 +1068,9 @@ window.CCOOL_SHOP = {
           p.subSeries === currentOriginalSubFilter;
         let matchModel = true;
         if (currentModelFilter === '7代') {
-          matchModel = p.model.includes('7代') || p.model.includes('7、8代') || p.options?.some(o => o.value === '7代');
+          matchModel = p.model.includes('7代') || p.model.includes('7、8代') || p.options?.some((o) => o.value === '7代');
         } else if (currentModelFilter === '8代') {
-          matchModel = p.model.includes('8代') || p.model.includes('7、8代') || p.options?.some(o => o.value === '8代');
+          matchModel = p.model.includes('8代') || p.model.includes('7、8代') || p.options?.some((o) => o.value === '8代');
         } else if (currentModelFilter === '中階型號') {
           matchModel = p.series === '中階主機看這裡' || p.model === '中階';
         } else if (currentModelFilter === 'T牌保護盒') {
@@ -1013,31 +1079,46 @@ window.CCOOL_SHOP = {
         return matchSeries && matchSubSeries && matchModel;
       });
 
-      $('ccs-grid').innerHTML = filteredProducts.length ? filteredProducts.map((p) => {
-        let optHtml = '';
-        let currentSku = p.id;
-        let currentImg = p.image;
-        if (p.options && p.options.length > 0) {
-          let defaultOpt = p.options[0];
-          if (currentModelFilter === '8代') {
-            const opt8 = p.options.find(o => o.value === '8代');
-            if (opt8) defaultOpt = opt8;
-          }
-          currentSku = defaultOpt.sku;
-          currentImg = defaultOpt.image || p.image;
-          optHtml = `<div style="margin: 8px 0;"><select data-opt="${esc(p.id)}" style="width:100%; padding:6px; background:#1c1c1c; color:#fff; border:1px solid #444; border-radius:6px; font-size:12px;">${p.options.map(o => `<option value="${esc(o.value)}" data-sku="${esc(o.sku)}" data-img="${esc(o.image || p.image)}" ${o.value === defaultOpt.value ? 'selected' : ''}>${esc(o.label)} (${esc(o.sku)})</option>`).join('')}</select></div>`;
-        }
-        const displayName = formatDisplayName(p);
-        const skuText = p.color ? `${esc(currentSku)} / ${esc(p.color)}` : esc(currentSku);
-        
-        let promoHtml = '';
-        if (p.series === '絕版品出清') {
-          promoHtml = `<div style="color: #ff4d4f; font-size: 12px; font-weight: 700; margin-bottom: 8px;">🔥 兩件 $799</div>`;
-        }
+      $('ccs-grid').innerHTML = filteredProducts.length
+        ? filteredProducts
+            .map((p) => {
+              let optHtml = '';
+              let currentSku = p.id;
+              let currentImg = p.image;
+              if (p.options && p.options.length > 0) {
+                let defaultOpt = p.options[0];
+                if (currentModelFilter === '8代') {
+                  const opt8 = p.options.find((o) => o.value === '8代');
+                  if (opt8) defaultOpt = opt8;
+                }
+                currentSku = defaultOpt.sku;
+                currentImg = defaultOpt.image || p.image;
+                optHtml = `<div style="margin: 8px 0;"><select data-opt="${esc(p.id)}" style="width:100%; padding:6px; background:#1c1c1c; color:#fff; border:1px solid #444; border-radius:6px; font-size:12px;">${p.options
+                  .map(
+                    (o) =>
+                      `<option value="${esc(o.value)}" data-sku="${esc(o.sku)}" data-img="${esc(
+                        o.image || p.image
+                      )}" ${o.value === defaultOpt.value ? 'selected' : ''}>${esc(o.label)} (${esc(
+                        o.sku
+                      )})</option>`
+                  )
+                  .join('')}</select></div>`;
+              }
+              const displayName = formatDisplayName(p);
+              const skuText = p.color ? `${esc(currentSku)} / ${esc(p.color)}` : esc(currentSku);
 
-        return `<article class="ccs-product" data-product-card="${esc(p.id)}">
-          <button type="button" class="ccs-product-photo" data-zoom="${esc(p.id)}" aria-label="查看${esc(p.name)}大圖">
-            <img src="${esc(currentImg)}" alt="${esc(currentSku + ' ' + p.name)}" loading="lazy" data-img-target="${esc(p.id)}">
+              let promoHtml = '';
+              if (p.series === '絕版品出清') {
+                promoHtml = `<div style="color: #ff4d4f; font-size: 12px; font-weight: 700; margin-bottom: 8px;">🔥 兩件 $799</div>`;
+              }
+
+              return `<article class="ccs-product" data-product-card="${esc(p.id)}">
+          <button type="button" class="ccs-product-photo" data-zoom="${esc(p.id)}" aria-label="查看${esc(
+                p.name
+              )}大圖">
+            <img src="${esc(currentImg)}" alt="${esc(currentSku + ' ' + p.name)}" loading="lazy" data-img-target="${esc(
+                p.id
+              )}">
           </button>
           <div class="ccs-sku" data-sku-display="${esc(p.id)}">${skuText}</div>
           <h3>${esc(displayName)}</h3>
@@ -1054,19 +1135,22 @@ window.CCOOL_SHOP = {
             <button type="button" data-add="${esc(p.id)}">加入購物車 ＋</button>
           </div>
         </article>`;
-      }).join('') : '<div style="grid-column: 1/-1; text-align:center; padding: 40px; color:#888;">沒有找到符合條件的商品</div>';
+            })
+            .join('')
+        : '<div style="grid-column: 1/-1; text-align:center; padding: 40px; color:#888;">沒有找到符合條件的商品</div>';
     }
 
     function rows() {
       return Object.entries(cart)
+        .filter(([ck]) => !isUpgradeKey(ck))
         .map(([cartKey, qty]) => {
           const [id, spec] = parseCartKey(cartKey);
           const p = map.get(id);
           if (!p) return null;
-          
+
           let displayId = p.hideSku ? '' : p.id;
           if (p.options) {
-            const matchedOpt = p.options.find(o => o.value === spec);
+            const matchedOpt = p.options.find((o) => o.value === spec);
             if (matchedOpt) displayId = matchedOpt.sku;
           }
           return { ...p, displayId, spec: spec || p.model, cartKey, qty };
@@ -1074,78 +1158,72 @@ window.CCOOL_SHOP = {
         .filter(Boolean);
     }
 
-    function totals() {
-      const list = rows();
-      const count = list.reduce((s, item) => s + item.qty, 0);
-      
-      let clearanceQty = 0;
-      let otherSub = 0;
-      
-      list.forEach(item => {
-        if (item.series === '絕版品出清') {
-          clearanceQty += item.qty;
-        } else {
-          otherSub += item.price * item.qty;
-        }
-      });
-      
-      let clearanceSub = 0;
-      if (clearanceQty > 0) {
-        const pairs = Math.floor(clearanceQty / 2);
-        const singles = clearanceQty % 2;
-        clearanceSub = (pairs * 799) + (singles * 499);
-      }
-      
-      const sub = otherSub + clearanceSub;
-      const fee = count ? config.shipping : 0;
-      return { count, sub, fee, total: sub + fee, clearanceQty };
-    }
+    function renderUpgradeBoxSection(t) {
+      if (!cartGiftContainer || !upgradeBoxOptions.length) return;
 
-    function renderGiftSection(t) {
-      if (!cartGiftContainer || !giftOptions.length) return;
-      if (t.sub >= giftThreshold) {
-        const chosen = giftOptions.find((g) => g.id === selectedGiftId);
-        const previewHtml = chosen
-          ? `<div style="display:flex; align-items:center; gap:10px; margin-top:10px; padding:8px; background:#141414; border:1px solid #333; border-radius:8px;">
-              <button type="button" data-zoom="${esc(chosen.id)}" aria-label="查看${esc(chosen.name)}大圖" style="padding:0; border:none; background:none; cursor:pointer; flex-shrink:0;">
-                <img src="${esc(chosen.image)}" alt="${esc(chosen.name)}" style="width:46px; height:46px; object-fit:cover; border-radius:6px; display:block; border:1px solid #444;">
-              </button>
-              <div style="font-size:12px; line-height:1.4;">
-                <div style="color:#d8c6a5; font-weight:700;">已選贈品：${esc(chosen.id)} ${esc(formatDisplayName(chosen))}</div>
-                <div style="color:#aaa;">滿額贈送 NT$0（點圖可放大）</div>
-              </div>
-            </div>`
-          : `<div style="margin-top:6px; font-size:11px; color:#ff7875;">※ 請先選擇 1 款贈品保護盒，再填寫收件資料</div>`;
-
+      if (t.baseCount <= 0) {
         cartGiftContainer.innerHTML = `
-          <div style="margin: 14px 0; padding: 12px; background: rgba(216, 198, 165, 0.08); border: 1px solid #d8c6a5; border-radius: 10px;">
-            <div style="font-size: 13px; font-weight: 700; color: #d8c6a5; margin-bottom: 8px;">🎁 滿 NT$${giftThreshold} 達標！免費任選保護盒 1 個</div>
-            <select id="ccs-gift-select" style="width:100%; padding:8px 10px; background:#181818; color:#fff; border:1px solid #555; border-radius:8px; font-size:13px;">
-              <option value="">-- 請選擇免費贈送的保護盒 --</option>
-              ${giftOptions
+          <div style="margin: 14px 0; padding: 10px 12px; background: #181818; border: 1px dashed #444; border-radius: 10px; font-size: 12px; color: #bbb; line-height: 1.5;">
+            ✨ <b style="color:#d8c6a5;">任意金額 +${money(upgradeBoxPrice)} 換購保護盒</b>｜加入任一款商品後即可加選保護盒
+          </div>
+        `;
+        return;
+      }
+
+      const activeUpgrades = getUpgradeItems();
+      const listHtml = activeUpgrades.length
+        ? `<div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            ${activeUpgrades
+              .map(
+                (u) => `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px; background:#141414; border:1px solid #333; border-radius:8px;">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                  <button type="button" data-zoom="${esc(u.id)}" aria-label="查看${esc(
+                  u.name
+                )}大圖" style="padding:0; border:none; background:none; cursor:pointer; flex-shrink:0;">
+                    <img src="${esc(u.image)}" alt="${esc(
+                  u.name
+                )}" style="width:42px; height:42px; object-fit:cover; border-radius:6px; display:block; border:1px solid #444;">
+                  </button>
+                  <div style="font-size:12px; line-height:1.35; min-width:0;">
+                    <div style="color:#fff; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(
+                      u.id
+                    )} ${esc(formatDisplayName(u))}</div>
+                    <div style="color:#d8c6a5;">換購價 ${money(u.unitPrice)} × ${u.qty} ＝ <b>${money(
+                  u.unitPrice * u.qty
+                )}</b></div>
+                  </div>
+                </div>
+                ${step(u.cartKey, u.qty)}
+              </div>
+            `
+              )
+              .join('')}
+          </div>`
+        : '';
+
+      cartGiftContainer.innerHTML = `
+        <div style="margin: 14px 0; padding: 12px; background: rgba(216, 198, 165, 0.08); border: 1px solid #d8c6a5; border-radius: 10px;">
+          <div style="font-size: 13px; font-weight: 700; color: #d8c6a5; margin-bottom: 8px;">✨ 任意金額 +${money(
+            upgradeBoxPrice
+          )} 可換購任意保護盒</div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="ccs-upgrade-select" style="flex:1; min-width:0; padding:8px 10px; background:#181818; color:#fff; border:1px solid #555; border-radius:8px; font-size:12px;">
+              <option value="">-- 選擇要 +${money(upgradeBoxPrice)} 換購的保護盒 --</option>
+              ${upgradeBoxOptions
                 .map(
                   (g) =>
-                    `<option value="${esc(g.id)}" ${
-                      g.id === selectedGiftId ? 'selected' : ''
-                    }>${esc(g.id)} ${esc(formatDisplayName(g))}</option>`
+                    `<option value="${esc(g.id)}">${esc(g.id)} ${esc(
+                      formatDisplayName(g)
+                    )}（+${money(upgradeBoxPrice)}）</option>`
                 )
                 .join('')}
             </select>
-            ${previewHtml}
+            <button type="button" id="ccs-upgrade-add" style="padding:8px 12px; border-radius:8px; border:1px solid #d8c6a5; background:#d8c6a5; color:#141414; font-weight:700; font-size:12px; cursor:pointer; flex-shrink:0;">＋換購</button>
           </div>
-        `;
-      } else {
-        const diff = giftThreshold - t.sub;
-        const msg =
-          t.count > 0
-            ? `🎁 滿額禮｜再差 <b style="color:#d8c6a5;">${money(diff)}</b>（不含運費）即可免費任選保護盒 1 個`
-            : `🎁 滿額禮｜商品滿 <b style="color:#d8c6a5;">NT$${giftThreshold}</b>（不含運費）免費任選保護盒 1 個`;
-        cartGiftContainer.innerHTML = `
-          <div style="margin: 14px 0; padding: 10px 12px; background: #181818; border: 1px dashed #444; border-radius: 10px; font-size: 12px; color: #bbb; line-height: 1.5;">
-            ${msg}
-          </div>
-        `;
-      }
+          ${listHtml}
+        </div>
+      `;
     }
 
     function renderCart() {
@@ -1158,19 +1236,18 @@ window.CCOOL_SHOP = {
       $('ccs-total').textContent = money(t.total);
       $('ccs-mobile-total').textContent = money(t.total);
       $('ccs-checkout').disabled = !t.count;
-      
+
       $('ccs-items').innerHTML = mainList.length
         ? mainList
-            .map(
-              (item) => {
-                let itemImage = item.image;
-                if (item.options) {
-                  const opt = item.options.find(o => o.value === item.spec);
-                  if (opt && opt.image) itemImage = opt.image;
-                }
-                const cartDisplayName = formatDisplayName(item);
-                const subText = item.displayId ? `${esc(item.displayId)} · 規格：${esc(item.spec)}` : `規格：${esc(item.spec)}`;
-                return `<div class="ccs-cart-row">
+            .map((item) => {
+              let itemImage = item.image;
+              if (item.options) {
+                const opt = item.options.find((o) => o.value === item.spec);
+                if (opt && opt.image) itemImage = opt.image;
+              }
+              const cartDisplayName = formatDisplayName(item);
+              const subText = item.displayId ? `${esc(item.displayId)} · 規格：${esc(item.spec)}` : `規格：${esc(item.spec)}`;
+              return `<div class="ccs-cart-row">
                   <img src="${esc(itemImage)}" alt="${esc(item.name)}">
                   <div>
                     <h3>${esc(cartDisplayName)}</h3>
@@ -1182,8 +1259,7 @@ window.CCOOL_SHOP = {
                     </div>
                   </div>
                 </div>`;
-              }
-            )
+            })
             .join('')
         : '<div class="ccs-empty"><span>＋</span>購物車還空著<br>挑一款喜歡的保護套吧</div>';
 
@@ -1196,22 +1272,28 @@ window.CCOOL_SHOP = {
         cartAddonContainer.innerHTML = `
           <div class="ccs-cart-addon-head">🔥 配件加購專區</div>
           <div class="ccs-cart-addon-body">
-            <button type="button" class="ccs-cart-addon-thumb" data-zoom="${esc(addon.id)}" aria-label="查看${esc(addon.name)}大圖">
+            <button type="button" class="ccs-cart-addon-thumb" data-zoom="${esc(addon.id)}" aria-label="查看${esc(
+          addon.name
+        )}大圖">
               <img src="${esc(addon.image)}" alt="${esc(addon.name)}">
             </button>
             <div class="ccs-cart-addon-info">
               <h3>${esc(addon.name)}</h3>
               <small>加購價 <b>${money(addon.price)}</b> / 個</small>
               ${videoLinkHtml}
-              ${addonQty > 0 ? `<span class="ccs-cart-addon-sub">已加購 ${addonQty} 個（${money(addon.price * addonQty)}）</span>` : ''}
+              ${
+                addonQty > 0
+                  ? `<span class="ccs-cart-addon-sub">已加購 ${addonQty} 個（${money(addon.price * addonQty)}）</span>`
+                  : ''
+              }
             </div>
             ${step(addonCartKey, addonQty)}
           </div>
         `;
       }
 
-      // 渲染滿 999 贈品選擇區
-      renderGiftSection(t);
+      // 渲染任意金額 +$150 換購保護盒專區
+      renderUpgradeBoxSection(t);
 
       if (!t.count) $('ccs-delivery').hidden = true;
       persist();
@@ -1229,11 +1311,6 @@ window.CCOOL_SHOP = {
 
     root.addEventListener('change', (event) => {
       const target = event.target;
-      if (target.id === 'ccs-gift-select') {
-        selectedGiftId = target.value;
-        renderCart();
-        return;
-      }
       if (target.dataset.opt) {
         const productId = target.dataset.opt;
         const selectedOption = target.options[target.selectedIndex];
@@ -1255,8 +1332,14 @@ window.CCOOL_SHOP = {
       if (target.dataset.qtykey) {
         const ck = target.dataset.qtykey;
         const n = quantity(target);
-        if (n > 0) cart[ck] = n;
-        else delete cart[ck];
+        if (isUpgradeKey(ck)) {
+          const uid = parseUpgradeKey(ck);
+          if (n > 0) upgradeBoxes[uid] = n;
+          else delete upgradeBoxes[uid];
+        } else {
+          if (n > 0) cart[ck] = n;
+          else delete cart[ck];
+        }
         renderCart();
       }
     });
@@ -1265,7 +1348,24 @@ window.CCOOL_SHOP = {
       const b = event.target.closest('button,a');
       if (!b) return;
       if (b.hasAttribute('data-go-cart')) goCart();
-      
+
+      if (b.id === 'ccs-upgrade-add') {
+        const sel = $('ccs-upgrade-select');
+        const uid = sel ? sel.value : '';
+        if (!uid || !upgradeBoxOptions.some((g) => g.id === uid)) {
+          notify(`請先選擇要 +${money(upgradeBoxPrice)} 換購的保護盒`);
+          if (sel) sel.focus();
+          return;
+        }
+        upgradeBoxes[uid] = Math.min(99, (upgradeBoxes[uid] || 0) + 1);
+        renderCart();
+        const item = map.get(uid);
+        if (item) {
+          notify(`已加入 +${money(upgradeBoxPrice)} 換購：${item.id} ${formatDisplayName(item)}`);
+        }
+        return;
+      }
+
       if (b.dataset.gotoSeries) {
         const targetSeries = b.dataset.gotoSeries;
         const index = series.indexOf(targetSeries);
@@ -1273,7 +1373,7 @@ window.CCOOL_SHOP = {
           currentSeriesIndex = index + 1;
           renderProducts();
           root.querySelectorAll('[data-filter]').forEach((el) => {
-            el.setAttribute('aria-pressed', el.dataset.filter == (index + 1));
+            el.setAttribute('aria-pressed', el.dataset.filter == index + 1);
           });
         }
         $('ccs-products').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1283,7 +1383,6 @@ window.CCOOL_SHOP = {
       if (b.hasAttribute('data-filter')) {
         currentSeriesIndex = Number(b.dataset.filter);
         root.querySelectorAll('[data-filter]').forEach((el) => el.setAttribute('aria-pressed', el === b));
-        // 切換到非「全部商品」時，若原本停在專屬子索引則自動重置為「全部型號」
         if (
           currentSeriesIndex !== 0 &&
           (currentModelFilter === '中階型號' || currentModelFilter === 'T牌保護盒')
@@ -1293,7 +1392,6 @@ window.CCOOL_SHOP = {
             el.setAttribute('aria-pressed', el.dataset.modelfilter === 'all');
           });
         }
-        // 切換離開「原創設計」時，重置原創子系列為「全部原創」
         const nextSeries = currentSeriesIndex === 0 ? null : series[currentSeriesIndex - 1];
         if (nextSeries !== '原創設計' && currentOriginalSubFilter !== 'all') {
           currentOriginalSubFilter = 'all';
@@ -1317,7 +1415,7 @@ window.CCOOL_SHOP = {
         subFilterContainer.querySelectorAll('[data-subfilter]').forEach((el) => el.setAttribute('aria-pressed', el === b));
         renderProducts();
       }
-      
+
       if (b.dataset.prodStep) {
         const input = b.parentElement.querySelector('input');
         input.value = Math.max(1, Math.min(99, quantity(input) + Number(b.dataset.prodStep)));
@@ -1328,8 +1426,14 @@ window.CCOOL_SHOP = {
         const input = b.parentElement.querySelector('input');
         const newVal = Math.max(0, Math.min(99, quantity(input) + Number(b.dataset.step)));
         input.value = newVal;
-        if (newVal > 0) cart[ck] = newVal;
-        else delete cart[ck];
+        if (isUpgradeKey(ck)) {
+          const uid = parseUpgradeKey(ck);
+          if (newVal > 0) upgradeBoxes[uid] = newVal;
+          else delete upgradeBoxes[uid];
+        } else {
+          if (newVal > 0) cart[ck] = newVal;
+          else delete cart[ck];
+        }
         renderCart();
       }
 
@@ -1342,10 +1446,10 @@ window.CCOOL_SHOP = {
         const p = map.get(id);
         const spec = optSelect ? optSelect.value : p.model;
         const cartKey = id + SEP + spec;
-        
+
         let selectedSku = p.id;
         if (p.options && optSelect) {
-          const matched = p.options.find(o => o.value === spec);
+          const matched = p.options.find((o) => o.value === spec);
           if (matched) selectedSku = matched.sku;
         }
 
@@ -1375,7 +1479,7 @@ window.CCOOL_SHOP = {
             const optSelect = card.querySelector('[data-opt]');
             if (imgTarget) activeImg = imgTarget.src;
             if (optSelect && p.options) {
-              const matched = p.options.find(o => o.value === optSelect.value);
+              const matched = p.options.find((o) => o.value === optSelect.value);
               if (matched) activeSku = matched.sku;
             }
           }
@@ -1392,23 +1496,9 @@ window.CCOOL_SHOP = {
       if (b.hasAttribute('data-close')) b.closest('dialog').close();
     });
 
-    function checkGiftSelected(t) {
-      if (t.sub >= giftThreshold && !giftOptions.some((g) => g.id === selectedGiftId)) {
-        notify(`已滿 NT$${giftThreshold}，請先選擇免費贈送的保護盒`);
-        const selectEl = $('ccs-gift-select');
-        if (selectEl) {
-          selectEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          selectEl.focus({ preventScroll: true });
-        }
-        return false;
-      }
-      return true;
-    }
-
     $('ccs-checkout').addEventListener('click', () => {
       const t = totals();
       if (!t.count) return;
-      if (!checkGiftSelected(t)) return;
       $('ccs-delivery').hidden = false;
       $('ccs-delivery').scrollIntoView({ behavior: 'smooth', block: 'start' });
       $('ccs-form').elements.receiver.focus({ preventScroll: true });
@@ -1423,7 +1513,6 @@ window.CCOOL_SHOP = {
         notify('請先加入商品');
         return;
       }
-      if (!checkGiftSelected(t)) return;
       const f = form.elements;
       for (const name of ['receiver', 'phone', 'store', 'invoice', 'note'])
         f[name].value = f[name].value.trim();
@@ -1442,23 +1531,27 @@ window.CCOOL_SHOP = {
           : '手機條碼需為 / 加上 7 碼英數或符號'
       );
       if (!form.reportValidity()) return;
-      const chosenGift =
-        t.sub >= giftThreshold
-          ? giftOptions.find((g) => g.id === selectedGiftId)
-          : null;
+
+      const activeUpgrades = t.baseCount > 0 ? getUpgradeItems() : [];
       const lines = [
         '【C.COOL 訂購申請】',
-        ...rows().map(
-          (item, i) => {
-            const titlePrefix = item.displayId ? `${item.displayId} ` : '';
-            const fullTitle = formatDisplayName(item);
-            return `${i + 1}. ${titlePrefix}${fullTitle}／規格：${item.spec}\n   NT$${item.price} × ${item.qty} 件＝NT$${item.price * item.qty}`;
-          }
-        ),
-        ...(chosenGift
+        ...rows().map((item, i) => {
+          const titlePrefix = item.displayId ? `${item.displayId} ` : '';
+          const fullTitle = formatDisplayName(item);
+          return `${i + 1}. ${titlePrefix}${fullTitle}／規格：${item.spec}\n   NT$${item.price} × ${
+            item.qty
+          } 件＝NT$${item.price * item.qty}`;
+        }),
+        ...(activeUpgrades.length
           ? [
               '',
-              `【滿額贈品】${chosenGift.id} ${formatDisplayName(chosenGift)}（NT$0）`,
+              `【+${money(upgradeBoxPrice)} 換購保護盒】`,
+              ...activeUpgrades.map(
+                (u, idx) =>
+                  `${idx + 1}. ${u.id} ${formatDisplayName(u)}（換購）\n   NT$${u.unitPrice} × ${
+                    u.qty
+                  } 件＝NT$${u.unitPrice * u.qty}`
+              ),
             ]
           : []),
         '',
@@ -1480,12 +1573,12 @@ window.CCOOL_SHOP = {
         encodeURIComponent(config.lineId) +
         '/?' +
         encodeURIComponent(lines.join('\n'));
-      purchaseTracked = false; // 每次開啟新訂單確認視窗時重置追蹤狀態
+      purchaseTracked = false;
       $('ccs-review').showModal();
     });
 
     $('ccs-line').addEventListener('click', () => {
-      trackPurchase(); // 觸發 Meta Pixel 與 GA4 購買事件
+      trackPurchase();
       $('ccs-copy-status').textContent =
         '已開啟 LINE，請在聊天室按「送出」才算完成訂購';
     });
