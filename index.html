@@ -23,9 +23,9 @@
     <meta property="og:url" content="https://7822life.github.io/ccool-shop/" />
     <meta property="og:type" content="website" />
 
-    <!-- 加上 v=111 強制突破瀏覽器快取 -->
-    <link rel="stylesheet" href="styles.css?v=111" />
-    <script type="module" src="script.js?v=111"></script>
+    <!-- 加上 v=112 強制突破瀏覽器快取 -->
+    <link rel="stylesheet" href="styles.css?v=112" />
+    <script type="module" src="script.js?v=112"></script>
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault());
       document.addEventListener('copy', event => event.preventDefault());
@@ -241,14 +241,26 @@
           </div>
           
           <div style="display: flex; flex-direction: column; gap: 14px; width: 100%;">
-            <!-- 獨立靜態 BANNER（放在輪播上方，不參與輪播） -->
+            <!-- 限時活動公告條（任意金額 +$150 換購保護盒） -->
+            <div style="width: 100%; border-radius: 14px; padding: 14px 18px; border: 1px solid #d8c6a5; background: linear-gradient(135deg, #1d1a14 0%, #151515 100%); text-align: center; box-sizing: border-box;">
+              <div style="color: #d8c6a5; font-size: 14px; font-weight: 700; letter-spacing: 0.5px;">
+                ✨ 限時活動｜任意金額 +NT$150 即可換購任意保護盒
+              </div>
+              <div style="color: #bbb; font-size: 12px; margin-top: 4px;">
+                加入任一商品後，於購物車內即可自由加選保護盒款式
+              </div>
+            </div>
+
+            <!-- 之後若做好新的活動靜態 BANNER 圖，可取消下方註解並換成新圖片網址 -->
+            <!--
             <div style="width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid #393939; background: #181818;">
               <img
-                src="https://i.meee.com.tw/xDqF0yz.jpg"
+                src="這裡放新的活動BANNER圖片網址"
                 alt="C.COOL 活動 Banner"
                 style="width: 100%; height: auto; display: block; margin: 0 auto; user-select: none;"
               />
             </div>
+            -->
 
             <!-- 獨立自帶樣式的單圖輪播框（支援手機手指左右滑動，手機版自動隱藏箭頭與圓點） -->
             <div id="hero-box" style="position: relative; width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid #393939; background: #181818; touch-action: pan-y;">
@@ -429,8 +441,8 @@
         </div>
       </div>
 
-      <!-- 進站彈跳廣告 -->
-      <div id="ccs-promo-modal" role="dialog" aria-modal="true" aria-label="活動公告">
+      <!-- 進站彈跳廣告（目前已暫時加上 hidden 隱藏舊活動圖；之後有新圖請換掉 src 並移除 hidden） -->
+      <div id="ccs-promo-modal" role="dialog" aria-modal="true" aria-label="活動公告" hidden>
         <div class="ccs-promo-box">
           <button type="button" id="ccs-promo-close" aria-label="關閉廣告">✕</button>
           <img src="https://i.meee.com.tw/TxpMeIq.jpg" alt="C.COOL 活動公告" />
