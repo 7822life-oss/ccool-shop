@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 促銷更新：移除滿 999 贈品，改為任意金額（有商品）+$150 可換購任意保護盒。 */
+ * 促銷更新：移除滿 999 贈品，改為任意金額（有商品）+$150 可換購保護盒（排除 K441、K619）。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -733,8 +733,10 @@ window.CCOOL_SHOP = {
       addon = config.addon,
       upgradeBoxPrice = Number.isFinite(config.upgradeBoxPrice) ? config.upgradeBoxPrice : 150,
       subSeriesBanners = config.subSeriesBanners || {},
-      // 任意金額 +$150 可換購所有 T牌保護盒（不再排除 K441、K619）
-      upgradeBoxOptions = products.filter((p) => p.series === 'T牌保護盒'),
+      // 任意金額 +$150 可換購 T牌保護盒（排除 K441、K619）
+      upgradeBoxOptions = products.filter(
+        (p) => p.series === 'T牌保護盒' && p.id !== 'K441' && p.id !== 'K619'
+      ),
       map = new Map(products.map((p) => [p.id, p]));
     if (addon) map.set(addon.id, addon);
 
@@ -1206,7 +1208,7 @@ window.CCOOL_SHOP = {
         <div style="margin: 14px 0; padding: 12px; background: rgba(216, 198, 165, 0.08); border: 1px solid #d8c6a5; border-radius: 10px;">
           <div style="font-size: 13px; font-weight: 700; color: #d8c6a5; margin-bottom: 8px;">✨ 任意金額 +${money(
             upgradeBoxPrice
-          )} 可換購任意保護盒</div>
+          )} 可換購保護盒</div>
           <div style="display:flex; gap:8px; align-items:center;">
             <select id="ccs-upgrade-select" style="flex:1; min-width:0; padding:8px 10px; background:#181818; color:#fff; border:1px solid #555; border-radius:8px; font-size:12px;">
               <option value="">-- 選擇要 +${money(upgradeBoxPrice)} 換購的保護盒 --</option>
