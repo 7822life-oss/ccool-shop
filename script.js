@@ -31,6 +31,25 @@ window.CCOOL_SHOP = {
     videoUrl: 'https://www.instagram.com/reel/DZWkX64ASc_/',
   },
   products: [
+    // 置頂主打款：K619、K620
+    {
+      id: 'K619',
+      name: '星空滿鑽',
+      color: '黑色',
+      series: 'T牌保護盒',
+      model: 'T牌',
+      price: 390,
+      image: 'https://i.meee.com.tw/cdS32Bq.png'
+    },
+    {
+      id: 'K620',
+      name: '星空滿鑽',
+      color: '黑底',
+      series: '熱銷精選',
+      model: '7、8代通用',
+      price: 399,
+      image: 'https://i.meee.com.tw/2u4wgXu.png',
+    },
     {
       id: 'K370',
       name: '蛇紋石保護套',
@@ -201,15 +220,6 @@ window.CCOOL_SHOP = {
       model: '7代',
       price: 350,
       image: 'https://i.meee.com.tw/BG7WYA3.jpg',
-    },
-    {
-      id: 'K620',
-      name: '星空滿鑽',
-      color: '黑底',
-      series: '熱銷精選',
-      model: '7、8代通用',
-      price: 399,
-      image: 'https://i.meee.com.tw/2u4wgXu.png',
     },
     {
       // 銀刻LOGO系列：7代為 K472，8代為 K473
@@ -706,15 +716,6 @@ window.CCOOL_SHOP = {
       price: 280,
       image: 'https://i.meee.com.tw/B8ma46e.jpg'
     },
-    {
-      id: 'K619',
-      name: '星空滿鑽',
-      color: '黑色',
-      series: 'T牌保護盒',
-      model: 'T牌',
-      price: 390,
-      image: 'https://i.meee.com.tw/cdS32Bq.png'
-    },
   ],
 };
 
@@ -890,9 +891,13 @@ window.CCOOL_SHOP = {
     }
     root.querySelectorAll('[data-logo]').forEach((img) => (img.src = config.logo));
 
-    // 自訂系列順序：原創設計排第一，其餘依序排列
+    // 固定大分類順序，避免置頂商品更動時影響分類按鈕排序
+    const seriesOrder = ['原創設計', '熱銷精選', '絕版品出清', '中階主機看這裡', 'T牌保護盒'];
     const rawSeries = [...new Set(products.map((p) => p.series))];
-    const series = ['原創設計', ...rawSeries.filter((s) => s !== '原創設計')];
+    const series = [
+      ...seriesOrder.filter((s) => rawSeries.includes(s)),
+      ...rawSeries.filter((s) => !seriesOrder.includes(s)),
+    ];
 
     // 原創設計子系列順序
     const originalSubSeriesOrder = [
