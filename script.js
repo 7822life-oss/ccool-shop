@@ -529,9 +529,9 @@ window.CCOOL_SHOP = {
       name: '豹紋保護套',
       color: '灰色',
       series: '熱銷精選',
-      model: '7代',
+      model: '7、8代通用',
       price: 350,
-      image: 'https://i.meee.com.tw/gLG6JV0.jpg'
+      image: 'https://i.meee.com.tw/apZxfuI.jpg'
     },
     {
       id: 'K384',
