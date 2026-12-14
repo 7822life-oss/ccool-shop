@@ -1,11 +1,9 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 促銷更新：移除滿 999 贈品，改為任意金額（有商品）+$150 可換購保護盒（排除 K441、K619）。 */
+ * 已移除 +$150 換購保護盒活動；K619、K620 置頂，K383 為 7、8代通用。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
   shipping: 60,
-  // 任意金額 +$150 換購保護盒設定
-  upgradeBoxPrice: 150,
   // 原創設計各子系列專屬 BANNER 預留區（之後填入圖片網址就會自動顯示）
   subSeriesBanners: {
     '台灣系列': '',
@@ -732,20 +730,13 @@ window.CCOOL_SHOP = {
     const $ = (id) => root.querySelector('#' + id),
       products = config.products,
       addon = config.addon,
-      upgradeBoxPrice = Number.isFinite(config.upgradeBoxPrice) ? config.upgradeBoxPrice : 150,
       subSeriesBanners = config.subSeriesBanners || {},
-      // 任意金額 +$150 可換購 T牌保護盒（排除 K441、K619）
-      upgradeBoxOptions = products.filter(
-        (p) => p.series === 'T牌保護盒' && p.id !== 'K441' && p.id !== 'K619'
-      ),
       map = new Map(products.map((p) => [p.id, p]));
     if (addon) map.set(addon.id, addon);
 
     const money = (n) => 'NT$' + n.toLocaleString('zh-TW'),
       key = 'ccool-cart-v39',
-      upgradeKey = 'ccool-upgrade-box-v1',
       SEP = '|',
-      UPGRADE_SEP = '::UPGRADE::',
       addonCartKey = addon ? addon.id + SEP + addon.model : '';
 
     const esc = (s) =>
@@ -761,44 +752,12 @@ window.CCOOL_SHOP = {
           }[c])
       );
     let cart = {},
-      upgradeBoxes = {}, // { [productId]: qty }
       timer,
       purchaseTracked = false;
 
-    function isUpgradeKey(ck) {
-      return ck.startsWith(UPGRADE_SEP);
-    }
-
-    function makeUpgradeKey(productId) {
-      return UPGRADE_SEP + productId;
-    }
-
-    function parseUpgradeKey(ck) {
-      return ck.slice(UPGRADE_SEP.length);
-    }
-
-    function getUpgradeItems() {
-      return Object.entries(upgradeBoxes)
-        .map(([id, qty]) => {
-          const p = map.get(id);
-          if (!p || !Number.isInteger(qty) || qty <= 0) return null;
-          return {
-            ...p,
-            id,
-            qty,
-            unitPrice: upgradeBoxPrice,
-            cartKey: makeUpgradeKey(id),
-          };
-        })
-        .filter(Boolean);
-    }
-
     function totals() {
       const list = rows();
-      const baseCount = list.reduce((s, item) => s + item.qty, 0);
-      const upgrades = baseCount > 0 ? getUpgradeItems() : [];
-      const upgradeCount = upgrades.reduce((s, u) => s + u.qty, 0);
-      const count = baseCount + upgradeCount;
+      const count = list.reduce((s, item) => s + item.qty, 0);
 
       let clearanceQty = 0;
       let otherSub = 0;
@@ -818,25 +777,20 @@ window.CCOOL_SHOP = {
         clearanceSub = pairs * 799 + singles * 499;
       }
 
-      const upgradeSub = upgradeCount * upgradeBoxPrice;
-      const sub = otherSub + clearanceSub + upgradeSub;
+      const sub = otherSub + clearanceSub;
       const fee = count ? config.shipping : 0;
-      return { count, baseCount, upgradeCount, sub, upgradeSub, fee, total: sub + fee, clearanceQty };
+      return { count, sub, fee, total: sub + fee, clearanceQty };
     }
 
     function trackPurchase() {
       if (purchaseTracked) return;
       const t = totals();
       const list = rows();
-      const upgrades = t.baseCount > 0 ? getUpgradeItems() : [];
       if (!t.count) return;
-      const contentIds = [
-        ...list.map((item) => item.displayId || item.id),
-        ...upgrades.map((u) => u.id + '_UPGRADE'),
-      ];
+      const contentIds = list.map((item) => item.displayId || item.id);
       if (typeof window.fbq === 'function') {
         window.fbq('track', 'Purchase', {
-          value: t.sub, // 純商品小計（含 +$150 換購，不含運費）
+          value: t.sub, // 純商品小計（不含運費）
           currency: 'TWD',
           num_items: t.count,
           content_type: 'product',
@@ -868,19 +822,11 @@ window.CCOOL_SHOP = {
           cart[k] = n;
         }
       }
-      const savedUpgrades = JSON.parse(localStorage.getItem(upgradeKey) || '{}');
-      for (const id in savedUpgrades) {
-        const n = Number(savedUpgrades[id]);
-        if (upgradeBoxOptions.some((g) => g.id === id) && Number.isInteger(n) && n > 0 && n <= 99) {
-          upgradeBoxes[id] = n;
-        }
-      }
     } catch (error) {}
 
     function persist() {
       try {
         localStorage.setItem(key, JSON.stringify(cart));
-        localStorage.setItem(upgradeKey, JSON.stringify(upgradeBoxes));
       } catch (error) {}
     }
     function notify(text) {
@@ -979,7 +925,7 @@ window.CCOOL_SHOP = {
       $('ccs-grid').before(subBannerContainer);
     }
 
-    // 在購物車區塊內（小計上方）建立固定的「推進器加購專區」與「任意金額 +$150 換購保護盒專區」
+    // 在購物車區塊內（小計上方）建立固定的「推進器加購專區」
     const totalsEl = root.querySelector('.ccs-totals');
     let cartAddonContainer = root.querySelector('#ccs-cart-addon');
     if (!cartAddonContainer && addon) {
@@ -987,13 +933,6 @@ window.CCOOL_SHOP = {
       cartAddonContainer.id = 'ccs-cart-addon';
       cartAddonContainer.className = 'ccs-cart-addon';
       if (totalsEl) totalsEl.before(cartAddonContainer);
-    }
-
-    let cartGiftContainer = root.querySelector('#ccs-cart-gift');
-    if (!cartGiftContainer && upgradeBoxOptions.length > 0) {
-      cartGiftContainer = document.createElement('div');
-      cartGiftContainer.id = 'ccs-cart-gift';
-      if (totalsEl) totalsEl.before(cartGiftContainer);
     }
 
     // 右下角懸浮浮動視窗收合展開控制
@@ -1149,7 +1088,6 @@ window.CCOOL_SHOP = {
 
     function rows() {
       return Object.entries(cart)
-        .filter(([ck]) => !isUpgradeKey(ck))
         .map(([cartKey, qty]) => {
           const [id, spec] = parseCartKey(cartKey);
           const p = map.get(id);
@@ -1163,74 +1101,6 @@ window.CCOOL_SHOP = {
           return { ...p, displayId, spec: spec || p.model, cartKey, qty };
         })
         .filter(Boolean);
-    }
-
-    function renderUpgradeBoxSection(t) {
-      if (!cartGiftContainer || !upgradeBoxOptions.length) return;
-
-      if (t.baseCount <= 0) {
-        cartGiftContainer.innerHTML = `
-          <div style="margin: 14px 0; padding: 10px 12px; background: #181818; border: 1px dashed #444; border-radius: 10px; font-size: 12px; color: #bbb; line-height: 1.5;">
-            ✨ <b style="color:#d8c6a5;">任意金額 +${money(upgradeBoxPrice)} 換購保護盒</b>｜加入任一款商品後即可加選保護盒
-          </div>
-        `;
-        return;
-      }
-
-      const activeUpgrades = getUpgradeItems();
-      const listHtml = activeUpgrades.length
-        ? `<div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-            ${activeUpgrades
-              .map(
-                (u) => `
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px; background:#141414; border:1px solid #333; border-radius:8px;">
-                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                  <button type="button" data-zoom="${esc(u.id)}" aria-label="查看${esc(
-                  u.name
-                )}大圖" style="padding:0; border:none; background:none; cursor:pointer; flex-shrink:0;">
-                    <img src="${esc(u.image)}" alt="${esc(
-                  u.name
-                )}" style="width:42px; height:42px; object-fit:cover; border-radius:6px; display:block; border:1px solid #444;">
-                  </button>
-                  <div style="font-size:12px; line-height:1.35; min-width:0;">
-                    <div style="color:#fff; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(
-                      u.id
-                    )} ${esc(formatDisplayName(u))}</div>
-                    <div style="color:#d8c6a5;">換購價 ${money(u.unitPrice)} × ${u.qty} ＝ <b>${money(
-                  u.unitPrice * u.qty
-                )}</b></div>
-                  </div>
-                </div>
-                ${step(u.cartKey, u.qty)}
-              </div>
-            `
-              )
-              .join('')}
-          </div>`
-        : '';
-
-      cartGiftContainer.innerHTML = `
-        <div style="margin: 14px 0; padding: 12px; background: rgba(216, 198, 165, 0.08); border: 1px solid #d8c6a5; border-radius: 10px;">
-          <div style="font-size: 13px; font-weight: 700; color: #d8c6a5; margin-bottom: 8px;">✨ 任意金額 +${money(
-            upgradeBoxPrice
-          )} 可換購保護盒</div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <select id="ccs-upgrade-select" style="flex:1; min-width:0; padding:8px 10px; background:#181818; color:#fff; border:1px solid #555; border-radius:8px; font-size:12px;">
-              <option value="">-- 選擇要 +${money(upgradeBoxPrice)} 換購的保護盒 --</option>
-              ${upgradeBoxOptions
-                .map(
-                  (g) =>
-                    `<option value="${esc(g.id)}">${esc(g.id)} ${esc(
-                      formatDisplayName(g)
-                    )}（+${money(upgradeBoxPrice)}）</option>`
-                )
-                .join('')}
-            </select>
-            <button type="button" id="ccs-upgrade-add" style="padding:8px 12px; border-radius:8px; border:1px solid #d8c6a5; background:#d8c6a5; color:#141414; font-weight:700; font-size:12px; cursor:pointer; flex-shrink:0;">＋換購</button>
-          </div>
-          ${listHtml}
-        </div>
-      `;
     }
 
     function renderCart() {
@@ -1299,9 +1169,6 @@ window.CCOOL_SHOP = {
         `;
       }
 
-      // 渲染任意金額 +$150 換購保護盒專區
-      renderUpgradeBoxSection(t);
-
       if (!t.count) $('ccs-delivery').hidden = true;
       persist();
     }
@@ -1339,14 +1206,8 @@ window.CCOOL_SHOP = {
       if (target.dataset.qtykey) {
         const ck = target.dataset.qtykey;
         const n = quantity(target);
-        if (isUpgradeKey(ck)) {
-          const uid = parseUpgradeKey(ck);
-          if (n > 0) upgradeBoxes[uid] = n;
-          else delete upgradeBoxes[uid];
-        } else {
-          if (n > 0) cart[ck] = n;
-          else delete cart[ck];
-        }
+        if (n > 0) cart[ck] = n;
+        else delete cart[ck];
         renderCart();
       }
     });
@@ -1355,23 +1216,6 @@ window.CCOOL_SHOP = {
       const b = event.target.closest('button,a');
       if (!b) return;
       if (b.hasAttribute('data-go-cart')) goCart();
-
-      if (b.id === 'ccs-upgrade-add') {
-        const sel = $('ccs-upgrade-select');
-        const uid = sel ? sel.value : '';
-        if (!uid || !upgradeBoxOptions.some((g) => g.id === uid)) {
-          notify(`請先選擇要 +${money(upgradeBoxPrice)} 換購的保護盒`);
-          if (sel) sel.focus();
-          return;
-        }
-        upgradeBoxes[uid] = Math.min(99, (upgradeBoxes[uid] || 0) + 1);
-        renderCart();
-        const item = map.get(uid);
-        if (item) {
-          notify(`已加入 +${money(upgradeBoxPrice)} 換購：${item.id} ${formatDisplayName(item)}`);
-        }
-        return;
-      }
 
       if (b.dataset.gotoSeries) {
         const targetSeries = b.dataset.gotoSeries;
@@ -1433,14 +1277,8 @@ window.CCOOL_SHOP = {
         const input = b.parentElement.querySelector('input');
         const newVal = Math.max(0, Math.min(99, quantity(input) + Number(b.dataset.step)));
         input.value = newVal;
-        if (isUpgradeKey(ck)) {
-          const uid = parseUpgradeKey(ck);
-          if (newVal > 0) upgradeBoxes[uid] = newVal;
-          else delete upgradeBoxes[uid];
-        } else {
-          if (newVal > 0) cart[ck] = newVal;
-          else delete cart[ck];
-        }
+        if (newVal > 0) cart[ck] = newVal;
+        else delete cart[ck];
         renderCart();
       }
 
@@ -1539,7 +1377,6 @@ window.CCOOL_SHOP = {
       );
       if (!form.reportValidity()) return;
 
-      const activeUpgrades = t.baseCount > 0 ? getUpgradeItems() : [];
       const lines = [
         '【C.COOL 訂購申請】',
         ...rows().map((item, i) => {
@@ -1549,18 +1386,6 @@ window.CCOOL_SHOP = {
             item.qty
           } 件＝NT$${item.price * item.qty}`;
         }),
-        ...(activeUpgrades.length
-          ? [
-              '',
-              `【+${money(upgradeBoxPrice)} 換購保護盒】`,
-              ...activeUpgrades.map(
-                (u, idx) =>
-                  `${idx + 1}. ${u.id} ${formatDisplayName(u)}（換購）\n   NT$${u.unitPrice} × ${
-                    u.qty
-                  } 件＝NT$${u.unitPrice * u.qty}`
-              ),
-            ]
-          : []),
         '',
         `商品小計：NT$${t.sub}`,
         `運費：NT$${t.fee}`,
