@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 已移除 +$150 換購保護盒活動；K619、K620 置頂，K383 為 7、8代通用，新增「周邊配件」索引與 K543。 */
+ * 已下架 K450，K362 改為 7、8代通用；K619、K620 置頂，K383 為 7、8代通用，含「周邊配件」索引與 K543。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -89,7 +89,7 @@ window.CCOOL_SHOP = {
       name: '透明軟殼保護套',
       color: '透明',
       series: '熱銷精選',
-      model: '7代',
+      model: '7、8代通用',
       price: 250,
       image: 'https://i.meee.com.tw/tYTs8GG.jpg',
     },
@@ -101,15 +101,6 @@ window.CCOOL_SHOP = {
       model: '7代',
       price: 250,
       image: 'https://i.meee.com.tw/hKoVUKE.jpg',
-    },
-    {
-      id: 'K450',
-      name: '透明軟殼保護套',
-      color: '透明',
-      series: '熱銷精選',
-      model: '8代',
-      price: 250,
-      image: 'https://i.meee.com.tw/q3FmUfK.jpg',
     },
     {
       id: 'K363',
