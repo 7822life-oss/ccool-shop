@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 已移除 +$150 換購保護盒活動；K619、K620 置頂，K383 為 7、8代通用。 */
+ * 已移除 +$150 換購保護盒活動；K619、K620 置頂，K383 為 7、8代通用，新增「周邊配件」索引與 K543。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -714,6 +714,16 @@ window.CCOOL_SHOP = {
       price: 280,
       image: 'https://i.meee.com.tw/B8ma46e.jpg'
     },
+    // 周邊配件（獨立分類）
+    {
+      id: 'K543',
+      name: '紳士皮革菸蒂袋',
+      color: '',
+      series: '周邊配件',
+      model: '通用',
+      price: 299,
+      image: 'https://i.meee.com.tw/llwH0Md.jpg'
+    },
   ],
 };
 
@@ -838,7 +848,7 @@ window.CCOOL_SHOP = {
     root.querySelectorAll('[data-logo]').forEach((img) => (img.src = config.logo));
 
     // 固定大分類順序，避免置頂商品更動時影響分類按鈕排序
-    const seriesOrder = ['原創設計', '熱銷精選', '絕版品出清', '中階主機看這裡', 'T牌保護盒'];
+    const seriesOrder = ['原創設計', '熱銷精選', '絕版品出清', '中階主機看這裡', 'T牌保護盒', '周邊配件'];
     const rawSeries = [...new Set(products.map((p) => p.series))];
     const series = [
       ...seriesOrder.filter((s) => rawSeries.includes(s)),
@@ -864,7 +874,7 @@ window.CCOOL_SHOP = {
     ];
 
     let currentSeriesIndex = 0; // 0 代表全部商品
-    let currentModelFilter = 'all'; // 'all', '7代', '8代', '中階型號', 'T牌保護盒'
+    let currentModelFilter = 'all'; // 'all', '7代', '8代', '中階型號', 'T牌保護盒', '周邊配件'
     let currentOriginalSubFilter = 'all'; // 'all' 或原創子系列名稱
 
     // 渲染大分類篩選列
@@ -878,7 +888,7 @@ window.CCOOL_SHOP = {
       )
       .join('');
 
-    // 建立機型次級篩選列（全部商品時多顯示「中階型號」與「T牌保護盒」）
+    // 建立機型次級篩選列（全部商品時多顯示「中階型號」、「T牌保護盒」、「周邊配件」）
     let modelFilterContainer = root.querySelector('.ccs-model-filters');
     if (!modelFilterContainer) {
       modelFilterContainer = document.createElement('div');
@@ -892,6 +902,7 @@ window.CCOOL_SHOP = {
       <button type="button" data-modelfilter="8代" aria-pressed="false">8代</button>
       <button type="button" data-modelfilter="中階型號" data-all-only="1" aria-pressed="false">中階型號</button>
       <button type="button" data-modelfilter="T牌保護盒" data-all-only="1" aria-pressed="false">T牌保護盒</button>
+      <button type="button" data-modelfilter="周邊配件" data-all-only="1" aria-pressed="false">周邊配件</button>
     `;
 
     // 建立「原創設計」專屬子系列篩選列
@@ -966,11 +977,12 @@ window.CCOOL_SHOP = {
       const isOriginalCategory = selectedSeries === '原創設計';
       const isTBrandCategory = selectedSeries === 'T牌保護盒';
       const isMidTierCategory = selectedSeries === '中階主機看這裡';
+      const isAccessoryCategory = selectedSeries === '周邊配件';
 
-      // 當點選「T牌保護盒」或「中階主機看這裡」時，隱藏下方的機型小分類列
+      // 當點選「T牌保護盒」、「中階主機看這裡」或「周邊配件」時，隱藏下方的機型小分類列
       if (modelFilterContainer) {
-        modelFilterContainer.style.display = (isTBrandCategory || isMidTierCategory) ? 'none' : 'flex';
-        // 「中階型號」與「T牌保護盒」子索引僅在「全部商品」顯示
+        modelFilterContainer.style.display = (isTBrandCategory || isMidTierCategory || isAccessoryCategory) ? 'none' : 'flex';
+        // 「中階型號」、「T牌保護盒」、「周邊配件」子索引僅在「全部商品」顯示
         modelFilterContainer.querySelectorAll('[data-all-only="1"]').forEach((btn) => {
           btn.style.display = currentSeriesIndex === 0 ? '' : 'none';
         });
@@ -1007,6 +1019,9 @@ window.CCOOL_SHOP = {
         if (isMidTierCategory) {
           return p.series === '中階主機看這裡';
         }
+        if (isAccessoryCategory) {
+          return p.series === '周邊配件';
+        }
         const matchSeries = !selectedSeries || p.series === selectedSeries;
         const matchSubSeries =
           !isOriginalCategory ||
@@ -1021,6 +1036,8 @@ window.CCOOL_SHOP = {
           matchModel = p.series === '中階主機看這裡' || p.model === '中階';
         } else if (currentModelFilter === 'T牌保護盒') {
           matchModel = p.series === 'T牌保護盒' || p.model === 'T牌';
+        } else if (currentModelFilter === '周邊配件') {
+          matchModel = p.series === '周邊配件';
         }
         return matchSeries && matchSubSeries && matchModel;
       });
@@ -1052,6 +1069,10 @@ window.CCOOL_SHOP = {
               }
               const displayName = formatDisplayName(p);
               const skuText = p.color ? `${esc(currentSku)} / ${esc(p.color)}` : esc(currentSku);
+              const modelText =
+                p.series === '周邊配件'
+                  ? '隨身收納｜通用配件'
+                  : `適用 ${esc(p.model)}｜不含機身`;
 
               let promoHtml = '';
               if (p.series === '絕版品出清') {
@@ -1068,7 +1089,7 @@ window.CCOOL_SHOP = {
           </button>
           <div class="ccs-sku" data-sku-display="${esc(p.id)}">${skuText}</div>
           <h3>${esc(displayName)}</h3>
-          <div class="ccs-model">適用 ${esc(p.model)}｜不含機身</div>
+          <div class="ccs-model">${modelText}</div>
           ${optHtml}
           <strong class="ccs-price">${money(p.price)}</strong>
           ${promoHtml}
@@ -1236,7 +1257,7 @@ window.CCOOL_SHOP = {
         root.querySelectorAll('[data-filter]').forEach((el) => el.setAttribute('aria-pressed', el === b));
         if (
           currentSeriesIndex !== 0 &&
-          (currentModelFilter === '中階型號' || currentModelFilter === 'T牌保護盒')
+          (currentModelFilter === '中階型號' || currentModelFilter === 'T牌保護盒' || currentModelFilter === '周邊配件')
         ) {
           currentModelFilter = 'all';
           modelFilterContainer.querySelectorAll('[data-modelfilter]').forEach((el) => {
@@ -1332,7 +1353,9 @@ window.CCOOL_SHOP = {
           d.querySelector('img').src = activeImg;
           d.querySelector('img').alt = fullTitle;
           d.querySelector('p').textContent = activeSku
-            ? `${activeSku}｜${fullTitle}｜適用 ${p.model}｜僅保護套，不含機身`
+            ? (p.series === '周邊配件'
+                ? `${activeSku}｜${fullTitle}｜隨身收納配件`
+                : `${activeSku}｜${fullTitle}｜適用 ${p.model}｜僅保護套，不含機身`)
             : `${fullTitle}｜加購價 ${money(p.price)}`;
 
           d.showModal();
