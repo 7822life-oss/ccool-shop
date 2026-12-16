@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 已下架 K450，K362 改為 7、8代通用；K619、K620 置頂，K383 為 7、8代通用，含「周邊配件」索引與 K543。 */
+ * 支援網址參數直達指定分類／原創子系列（如 ?sub=taiwan 或 ?sub=台灣系列）。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -917,6 +917,74 @@ window.CCOOL_SHOP = {
         .join('')}
     `;
 
+    // 支援透過網址參數直接切換大分類、原創子系列或機型（例如 ?sub=taiwan 或 ?sub=台灣系列）
+    const urlParams = new URLSearchParams(window.location.search);
+    const rawSubParam = (urlParams.get('sub') || '').trim();
+    const rawSeriesParam = (urlParams.get('series') || '').trim();
+    const rawModelParam = (urlParams.get('model') || '').trim();
+
+    const subAliasMap = {
+      taiwan: '台灣系列',
+      wood: '玄木系列',
+      stone: '岩系列',
+      tile: '花磚系列',
+      mahjong: '麻將系列',
+      poker: '德州撲克',
+      feature: '原創特色',
+      silver: '銀刻LOGO',
+      collab: '聯名款',
+    };
+    const seriesAliasMap = {
+      original: '原創設計',
+      hot: '熱銷精選',
+      clearance: '絕版品出清',
+      mid: '中階主機看這裡',
+      tbrand: 'T牌保護盒',
+      accessory: '周邊配件',
+    };
+    const modelAliasMap = {
+      '7': '7代',
+      '8': '8代',
+    };
+
+    const resolvedSub = subAliasMap[rawSubParam.toLowerCase()] || rawSubParam;
+    const resolvedSeries = seriesAliasMap[rawSeriesParam.toLowerCase()] || rawSeriesParam;
+    const resolvedModel = modelAliasMap[rawModelParam.toLowerCase()] || rawModelParam;
+
+    let hasInitialFilter = false;
+
+    if (resolvedSub && originalSubSeries.includes(resolvedSub)) {
+      const origIdx = series.indexOf('原創設計');
+      if (origIdx !== -1) {
+        currentSeriesIndex = origIdx + 1;
+        currentOriginalSubFilter = resolvedSub;
+        filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
+          el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
+        });
+        subFilterContainer.querySelectorAll('[data-subfilter]').forEach((el) => {
+          el.setAttribute('aria-pressed', el.dataset.subfilter === resolvedSub);
+        });
+        hasInitialFilter = true;
+      }
+    } else if (resolvedSeries && series.includes(resolvedSeries)) {
+      const sIdx = series.indexOf(resolvedSeries);
+      if (sIdx !== -1) {
+        currentSeriesIndex = sIdx + 1;
+        filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
+          el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
+        });
+        hasInitialFilter = true;
+      }
+    }
+
+    if (resolvedModel && ['7代', '8代', '中階型號', 'T牌保護盒', '周邊配件'].includes(resolvedModel)) {
+      currentModelFilter = resolvedModel;
+      modelFilterContainer.querySelectorAll('[data-modelfilter]').forEach((el) => {
+        el.setAttribute('aria-pressed', el.dataset.modelfilter === resolvedModel);
+      });
+      hasInitialFilter = true;
+    }
+
     // 建立原創子系列專屬 BANNER 預留容器（放在商品網格正上方）
     let subBannerContainer = root.querySelector('#ccs-sub-banner');
     if (!subBannerContainer) {
@@ -1430,6 +1498,13 @@ window.CCOOL_SHOP = {
     });
     renderProducts();
     renderCart();
+
+    if (hasInitialFilter && urlParams.get('scroll') !== '0') {
+      setTimeout(() => {
+        const prodSection = $('ccs-products');
+        if (prodSection) prodSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 180);
+    }
   }
   if (document.readyState === 'loading')
     document.addEventListener('DOMContentLoaded', () => start(), { once: true });
