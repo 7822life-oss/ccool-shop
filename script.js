@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 支援網址參數直達指定分類／原創子系列（如 ?sub=taiwan 或 ?sub=台灣系列）。 */
+ * 支援網址參數直達指定分類／原創子系列，點擊左上角 C.COOL LOGO 可重置篩選並回到首頁頂端。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -1295,6 +1295,32 @@ window.CCOOL_SHOP = {
     root.addEventListener('click', (event) => {
       const b = event.target.closest('button,a');
       if (!b) return;
+
+      // 點擊左上角（或頁尾）C.COOL LOGO 回到首頁：重置所有篩選、清除篩選參數並捲動回頂端
+      if (b.classList.contains('ccs-brand')) {
+        event.preventDefault();
+        currentSeriesIndex = 0;
+        currentModelFilter = 'all';
+        currentOriginalSubFilter = 'all';
+        filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
+          el.setAttribute('aria-pressed', Number(el.dataset.filter) === 0);
+        });
+        modelFilterContainer.querySelectorAll('[data-modelfilter]').forEach((el) => {
+          el.setAttribute('aria-pressed', el.dataset.modelfilter === 'all');
+        });
+        subFilterContainer.querySelectorAll('[data-subfilter]').forEach((el) => {
+          el.setAttribute('aria-pressed', el.dataset.subfilter === 'all');
+        });
+        renderProducts();
+        const cleanParams = new URLSearchParams(window.location.search);
+        ['sub', 'series', 'model', 'scroll'].forEach((k) => cleanParams.delete(k));
+        const qs = cleanParams.toString();
+        const cleanUrl = window.location.pathname + (qs ? '?' + qs : '');
+        window.history.replaceState({}, '', cleanUrl);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
       if (b.hasAttribute('data-go-cart')) goCart();
 
       if (b.dataset.gotoSeries) {
