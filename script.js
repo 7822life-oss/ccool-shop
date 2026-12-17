@@ -1,9 +1,15 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 支援網址參數直達指定分類／原創子系列，點擊左上角 C.COOL LOGO 可重置篩選並回到首頁頂端；LINE 訂單訊息已加入訂購日期（YYYY/MM/DD）。 */
+ * 活動設定：單筆純商品小計滿 NT$999 免費贈送 K543 紳士皮革菸蒂袋 × 1（單筆不累贈）。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
   shipping: 60,
+  // 滿額贈設定：滿 NT$999 送 K543 紳士皮革菸蒂袋 1 個
+  freeGift: {
+    threshold: 999,
+    id: 'K543',
+    qty: 1,
+  },
   // 原創設計各子系列專屬 BANNER 預留區（之後填入圖片網址就會自動顯示）
   subSeriesBanners: {
     '台灣系列': '',
@@ -735,6 +741,9 @@ window.CCOOL_SHOP = {
       map = new Map(products.map((p) => [p.id, p]));
     if (addon) map.set(addon.id, addon);
 
+    const freeGift = config.freeGift || null;
+    const giftProduct = freeGift ? map.get(freeGift.id) : null;
+
     const money = (n) => 'NT$' + n.toLocaleString('zh-TW'),
       key = 'ccool-cart-v39',
       SEP = '|',
@@ -780,7 +789,19 @@ window.CCOOL_SHOP = {
 
       const sub = otherSub + clearanceSub;
       const fee = count ? config.shipping : 0;
-      return { count, sub, fee, total: sub + fee, clearanceQty };
+      const giftQty =
+        freeGift && giftProduct && sub >= freeGift.threshold ? freeGift.qty || 1 : 0;
+      const giftQualified = giftQty > 0;
+      return {
+        count,
+        sub,
+        fee,
+        total: sub + fee,
+        clearanceQty,
+        giftQty,
+        giftQualified,
+        giftItem: giftQualified ? giftProduct : null,
+      };
     }
 
     function trackPurchase() {
@@ -791,7 +812,7 @@ window.CCOOL_SHOP = {
       const contentIds = list.map((item) => item.displayId || item.id);
       if (typeof window.fbq === 'function') {
         window.fbq('track', 'Purchase', {
-          value: t.sub, // 純商品小計（不含運費）
+          value: t.sub, // 純商品小計（不含運費與贈品）
           currency: 'TWD',
           num_items: t.count,
           content_type: 'product',
@@ -995,7 +1016,7 @@ window.CCOOL_SHOP = {
       $('ccs-grid').before(subBannerContainer);
     }
 
-    // 在購物車區塊內（小計上方）建立固定的「推進器加購專區」
+    // 在購物車區塊內（小計上方）建立固定的「推進器加購專區」與「滿 NT$999 贈 K543 專區」
     const totalsEl = root.querySelector('.ccs-totals');
     let cartAddonContainer = root.querySelector('#ccs-cart-addon');
     if (!cartAddonContainer && addon) {
@@ -1003,6 +1024,13 @@ window.CCOOL_SHOP = {
       cartAddonContainer.id = 'ccs-cart-addon';
       cartAddonContainer.className = 'ccs-cart-addon';
       if (totalsEl) totalsEl.before(cartAddonContainer);
+    }
+
+    let cartGiftContainer = root.querySelector('#ccs-cart-gift');
+    if (!cartGiftContainer && freeGift && giftProduct) {
+      cartGiftContainer = document.createElement('div');
+      cartGiftContainer.id = 'ccs-cart-gift';
+      if (totalsEl) totalsEl.before(cartGiftContainer);
     }
 
     // 右下角懸浮浮動視窗收合展開控制
@@ -1136,6 +1164,8 @@ window.CCOOL_SHOP = {
               let promoHtml = '';
               if (p.series === '絕版品出清') {
                 promoHtml = `<div style="color: #ff4d4f; font-size: 12px; font-weight: 700; margin-bottom: 8px;">🔥 兩件 $799</div>`;
+              } else if (giftProduct && p.id === giftProduct.id) {
+                promoHtml = `<div style="color: #d8c6a5; font-size: 12px; font-weight: 700; margin-bottom: 8px;">🎁 單筆滿 $${freeGift.threshold} 免費送</div>`;
               }
 
               return `<article class="ccs-product" data-product-card="${esc(p.id)}">
@@ -1181,6 +1211,75 @@ window.CCOOL_SHOP = {
           return { ...p, displayId, spec: spec || p.model, cartKey, qty };
         })
         .filter(Boolean);
+    }
+
+    function renderFreeGiftSection(t) {
+      if (!cartGiftContainer || !freeGift || !giftProduct) return;
+      const threshold = freeGift.threshold;
+      const diff = Math.max(0, threshold - t.sub);
+      const pct = Math.min(100, Math.round((t.sub / threshold) * 100));
+      const giftTitle = `${giftProduct.id} ${formatDisplayName(giftProduct)}`;
+
+      if (t.giftQualified) {
+        cartGiftContainer.innerHTML = `
+          <div style="margin: 14px 0; padding: 12px; background: rgba(216, 198, 165, 0.1); border: 1px solid #d8c6a5; border-radius: 10px;">
+            <div style="font-size: 13px; font-weight: 700; color: #d8c6a5; margin-bottom: 8px;">🎉 已達滿 ${money(
+              threshold
+            )} 贈品門檻</div>
+            <div style="width:100%; height:6px; background:#2b2b2b; border-radius:999px; overflow:hidden; margin-bottom:10px;">
+              <div style="width:100%; height:100%; background:#d8c6a5; transition:width 0.25s ease;"></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; padding:8px; background:#141414; border:1px solid #333; border-radius:8px;">
+              <button type="button" data-zoom="${esc(giftProduct.id)}" aria-label="查看${esc(
+          giftProduct.name
+        )}大圖" style="padding:0; border:none; background:none; cursor:pointer; flex-shrink:0;">
+                <img src="${esc(giftProduct.image)}" alt="${esc(
+          giftProduct.name
+        )}" style="width:46px; height:46px; object-fit:cover; border-radius:6px; display:block; border:1px solid #444;">
+              </button>
+              <div style="font-size:12px; line-height:1.4; min-width:0; flex:1;">
+                <div style="color:#fff; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(
+                  giftTitle
+                )} × ${t.giftQty}</div>
+                <div style="color:#d8c6a5; font-weight:700;">免費贈品 NT$0 <s style="color:#777; font-weight:400; margin-left:4px;">${money(
+                  giftProduct.price
+                )}</s></div>
+              </div>
+            </div>
+            <div style="font-size:11px; color:#aaa; margin-top:6px;">單筆不累贈，隨訂單一併寄出</div>
+          </div>
+        `;
+      } else {
+        cartGiftContainer.innerHTML = `
+          <div style="margin: 14px 0; padding: 10px 12px; background: #181818; border: 1px dashed #555; border-radius: 10px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <button type="button" data-zoom="${esc(giftProduct.id)}" aria-label="查看${esc(
+          giftProduct.name
+        )}大圖" style="padding:0; border:none; background:none; cursor:pointer; flex-shrink:0;">
+                <img src="${esc(giftProduct.image)}" alt="${esc(
+          giftProduct.name
+        )}" style="width:42px; height:42px; object-fit:cover; border-radius:6px; display:block; border:1px solid #444;">
+              </button>
+              <div style="font-size:12px; color:#ccc; line-height:1.45; min-width:0; flex:1;">
+                <div>🎁 <b style="color:#d8c6a5;">${
+                  t.sub > 0 ? `再湊 ${money(diff)}` : `滿 ${money(threshold)}`
+                }</b> 免費送</div>
+                <div style="color:#fff; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(
+                  giftTitle
+                )} <span style="color:#888; font-weight:400;">（${money(
+          giftProduct.price
+        )}）</span></div>
+              </div>
+            </div>
+            <div style="width:100%; height:6px; background:#2b2b2b; border-radius:999px; overflow:hidden; margin-top:8px;">
+              <div style="width:${pct}%; height:100%; background:#d8c6a5; transition:width 0.25s ease;"></div>
+            </div>
+            <div style="font-size:11px; color:#888; margin-top:5px;">不含運費，單筆不累贈（目前 ${money(
+              t.sub
+            )} / ${money(threshold)}）</div>
+          </div>
+        `;
+      }
     }
 
     function renderCart() {
@@ -1248,6 +1347,9 @@ window.CCOOL_SHOP = {
           </div>
         `;
       }
+
+      // 渲染滿 NT$999 送 K543 贈品專區
+      renderFreeGiftSection(t);
 
       if (!t.count) $('ccs-delivery').hidden = true;
       persist();
@@ -1404,13 +1506,19 @@ window.CCOOL_SHOP = {
           if (matched) selectedSku = matched.sku;
         }
 
+        const wasQualified = totals().giftQualified;
         const n = quantity(input);
         const old = cart[cartKey] || 0;
         cart[cartKey] = Math.min(99, old + n);
 
         renderCart();
+        const nowQualified = totals().giftQualified;
         const fullTitle = formatDisplayName(p);
-        notify(`已加入購物車：${selectedSku} ${fullTitle} (${spec})`);
+        if (!wasQualified && nowQualified && giftProduct) {
+          notify(`已加入並解鎖贈品：${giftProduct.id} ${formatDisplayName(giftProduct)}！`);
+        } else {
+          notify(`已加入購物車：${selectedSku} ${fullTitle} (${spec})`);
+        }
       }
 
       if (b.dataset.remove) {
@@ -1494,6 +1602,17 @@ window.CCOOL_SHOP = {
       const getPart = (type) => twParts.find((p) => p.type === type)?.value || '';
       const orderDate = `${getPart('year')}/${getPart('month')}/${getPart('day')}`;
 
+      const giftLines =
+        t.giftQualified && t.giftItem
+          ? [
+              '',
+              '【滿額贈品】',
+              `★ ${t.giftItem.id} ${formatDisplayName(t.giftItem)} × ${
+                t.giftQty
+              } 件（滿 NT$${freeGift.threshold} 贈送／NT$0）`,
+            ]
+          : [];
+
       const lines = [
         '【C.COOL 訂購申請】',
         `訂購日期：${orderDate}`,
@@ -1504,6 +1623,7 @@ window.CCOOL_SHOP = {
             item.qty
           } 件＝NT$${item.price * item.qty}`;
         }),
+        ...giftLines,
         '',
         `商品小計：NT$${t.sub}`,
         `運費：NT$${t.fee}`,
