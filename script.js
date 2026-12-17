@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
- * 支援網址參數直達指定分類／原創子系列，點擊左上角 C.COOL LOGO 可重置篩選並回到首頁頂端。 */
+ * 支援網址參數直達指定分類／原創子系列，點擊左上角 C.COOL LOGO 可重置篩選並回到首頁頂端；LINE 訂單訊息已加入訂購日期（YYYY/MM/DD）。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -1485,8 +1485,18 @@ window.CCOOL_SHOP = {
       );
       if (!form.reportValidity()) return;
 
+      const twParts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Taipei',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const getPart = (type) => twParts.find((p) => p.type === type)?.value || '';
+      const orderDate = `${getPart('year')}/${getPart('month')}/${getPart('day')}`;
+
       const lines = [
         '【C.COOL 訂購申請】',
+        `訂購日期：${orderDate}`,
         ...rows().map((item, i) => {
           const titlePrefix = item.displayId ? `${item.displayId} ` : '';
           const fullTitle = formatDisplayName(item);
