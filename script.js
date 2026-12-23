@@ -1,4 +1,4 @@
-/* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並預留 subSeriesBanners 專屬 BANNER 設定區。
+/* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並已填入 7 個子系列專屬 BANNER。
  * 活動設定：單筆純商品小計滿 NT$999 免費贈送 K543 紳士皮革菸蒂袋 × 1（單筆不累贈）。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
@@ -10,16 +10,16 @@ window.CCOOL_SHOP = {
     id: 'K543',
     qty: 1,
   },
-  // 原創設計各子系列專屬 BANNER 預留區（之後填入圖片網址就會自動顯示）
+  // 原創設計各子系列專屬 BANNER 設定區（有填網址就會自動顯示，留空不顯示）
   subSeriesBanners: {
-    '台灣系列': '',
-    '玄木系列': '',
-    '岩系列': '',
-    '花磚系列': '',
-    '麻將系列': '',
-    '德州撲克': '',
+    '台灣系列': 'https://i.meee.com.tw/1pXCnuF.jpg',
+    '玄木系列': 'https://i.meee.com.tw/D2JUmC7.jpg',
+    '岩系列': 'https://i.meee.com.tw/oujVQQB.jpg',
+    '花磚系列': 'https://i.meee.com.tw/sBZgwWk.jpg',
+    '麻將系列': 'https://i.meee.com.tw/I6mBbez.jpg',
+    '德州撲克': 'https://i.meee.com.tw/Gq2eRvE.jpg',
     '原創特色': '',
-    '銀刻LOGO': '',
+    '銀刻LOGO': 'https://i.meee.com.tw/q58Ceoe.jpg',
     '聯名款': '',
   },
   // 推進器加購設定（價格 NT$69，不顯示 SKU，統一在購物車加購並附 IG 影片連結）
