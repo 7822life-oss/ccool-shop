@@ -1,5 +1,5 @@
 /* 商品資料集中在此；「原創設計」已切出 9 個系列子索引，並已填入 7 個子系列專屬 BANNER。
- * 活動設定：單筆純商品小計滿 NT$999 免費贈送 K543 紳士皮革菸蒂袋 × 1（單筆不累贈）。 */
+ * 支援單品直達（?product=K461）與單品自動加購（?add=K461）；活動設定：單筆純商品小計滿 NT$999 免費贈送 K543 紳士皮革菸蒂袋 × 1。 */
 window.CCOOL_SHOP = {
   logo: 'https://i.meee.com.tw/OEd9CUr.png',
   lineId: '@330vhvgc',
@@ -835,6 +835,21 @@ window.CCOOL_SHOP = {
       return [ck.slice(0, idx), ck.slice(idx + 1)];
     }
 
+    function findProductBySku(sku) {
+      if (!sku) return null;
+      const upper = sku.toUpperCase();
+      for (const p of products) {
+        if (p.id.toUpperCase() === upper) {
+          return { product: p, option: p.options?.[0] || null };
+        }
+        if (p.options) {
+          const opt = p.options.find((o) => o.sku.toUpperCase() === upper);
+          if (opt) return { product: p, option: opt };
+        }
+      }
+      return null;
+    }
+
     try {
       const saved = JSON.parse(localStorage.getItem(key) || '{}');
       for (const k in saved) {
@@ -855,7 +870,7 @@ window.CCOOL_SHOP = {
       $('ccs-toast').textContent = text;
       $('ccs-toast').classList.add('show');
       clearTimeout(timer);
-      timer = setTimeout(() => $('ccs-toast').classList.remove('show'), 2400);
+      timer = setTimeout(() => $('ccs-toast').classList.remove('show'), 2800);
     }
     root.querySelectorAll('[data-logo]').forEach((img) => (img.src = config.logo));
 
@@ -938,11 +953,13 @@ window.CCOOL_SHOP = {
         .join('')}
     `;
 
-    // 支援透過網址參數直接切換大分類、原創子系列或機型（例如 ?sub=taiwan 或 ?sub=台灣系列）
+    // 支援透過網址參數直接切換大分類、原創子系列、機型，或單品直達（?product=K461）／自動加購（?add=K461）
     const urlParams = new URLSearchParams(window.location.search);
     const rawSubParam = (urlParams.get('sub') || '').trim();
     const rawSeriesParam = (urlParams.get('series') || '').trim();
     const rawModelParam = (urlParams.get('model') || '').trim();
+    const rawProductParam = (urlParams.get('product') || '').trim();
+    const rawAddParam = (urlParams.get('add') || '').trim();
 
     const subAliasMap = {
       taiwan: '台灣系列',
@@ -973,37 +990,71 @@ window.CCOOL_SHOP = {
     const resolvedModel = modelAliasMap[rawModelParam.toLowerCase()] || rawModelParam;
 
     let hasInitialFilter = false;
+    let initialProductMatch = null;
+    let shouldAutoAdd = false;
 
-    if (resolvedSub && originalSubSeries.includes(resolvedSub)) {
-      const origIdx = series.indexOf('原創設計');
-      if (origIdx !== -1) {
-        currentSeriesIndex = origIdx + 1;
-        currentOriginalSubFilter = resolvedSub;
-        filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
-          el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
-        });
-        subFilterContainer.querySelectorAll('[data-subfilter]').forEach((el) => {
-          el.setAttribute('aria-pressed', el.dataset.subfilter === resolvedSub);
-        });
+    const addFlagOnly = rawAddParam === '1' || rawAddParam.toLowerCase() === 'true';
+    const targetSkuParam = rawProductParam || (!addFlagOnly ? rawAddParam : '');
+    if (targetSkuParam) {
+      initialProductMatch = findProductBySku(targetSkuParam);
+      if (initialProductMatch) {
+        const p = initialProductMatch.product;
+        const sIdx = series.indexOf(p.series);
+        if (sIdx !== -1) {
+          currentSeriesIndex = sIdx + 1;
+          filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
+            el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
+          });
+        }
+        if (p.series === '原創設計' && p.subSeries && originalSubSeries.includes(p.subSeries)) {
+          currentOriginalSubFilter = p.subSeries;
+          subFilterContainer.querySelectorAll('[data-subfilter]').forEach((el) => {
+            el.setAttribute('aria-pressed', el.dataset.subfilter === p.subSeries);
+          });
+        }
+        if (initialProductMatch.option && ['7代', '8代'].includes(initialProductMatch.option.value)) {
+          currentModelFilter = initialProductMatch.option.value;
+          modelFilterContainer.querySelectorAll('[data-modelfilter]').forEach((el) => {
+            el.setAttribute('aria-pressed', el.dataset.modelfilter === currentModelFilter);
+          });
+        }
         hasInitialFilter = true;
-      }
-    } else if (resolvedSeries && series.includes(resolvedSeries)) {
-      const sIdx = series.indexOf(resolvedSeries);
-      if (sIdx !== -1) {
-        currentSeriesIndex = sIdx + 1;
-        filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
-          el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
-        });
-        hasInitialFilter = true;
+        if (rawAddParam) shouldAutoAdd = true;
       }
     }
 
-    if (resolvedModel && ['7代', '8代', '中階型號', 'T牌保護盒', '周邊配件'].includes(resolvedModel)) {
-      currentModelFilter = resolvedModel;
-      modelFilterContainer.querySelectorAll('[data-modelfilter]').forEach((el) => {
-        el.setAttribute('aria-pressed', el.dataset.modelfilter === resolvedModel);
-      });
-      hasInitialFilter = true;
+    if (!initialProductMatch) {
+      if (resolvedSub && originalSubSeries.includes(resolvedSub)) {
+        const origIdx = series.indexOf('原創設計');
+        if (origIdx !== -1) {
+          currentSeriesIndex = origIdx + 1;
+          currentOriginalSubFilter = resolvedSub;
+          filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
+            el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
+          });
+          subFilterContainer.querySelectorAll('[data-subfilter]').forEach((el) => {
+            el.setAttribute('aria-pressed', el.dataset.subfilter === resolvedSub);
+          });
+          hasInitialFilter = true;
+        }
+      } else if (resolvedSeries && series.includes(resolvedSeries)) {
+        const sIdx = series.indexOf(resolvedSeries);
+        if (sIdx !== -1) {
+          currentSeriesIndex = sIdx + 1;
+          filtersContainer.querySelectorAll('[data-filter]').forEach((el) => {
+            el.setAttribute('aria-pressed', Number(el.dataset.filter) === currentSeriesIndex);
+          });
+          hasInitialFilter = true;
+        }
+      }
+
+      if (resolvedModel && ['7代', '8代', '中階型號', 'T牌保護盒', '周邊配件'].includes(resolvedModel)) {
+        currentModelFilter = resolvedModel;
+        modelFilterContainer.querySelectorAll('[data-modelfilter]').forEach((el) => {
+          el.setAttribute('aria-pressed', el.dataset.modelfilter === resolvedModel);
+        });
+        hasInitialFilter = true;
+      }
     }
 
     // 建立原創子系列專屬 BANNER 預留容器（放在商品網格正上方）
@@ -1415,7 +1466,7 @@ window.CCOOL_SHOP = {
         });
         renderProducts();
         const cleanParams = new URLSearchParams(window.location.search);
-        ['sub', 'series', 'model', 'scroll'].forEach((k) => cleanParams.delete(k));
+        ['sub', 'series', 'model', 'scroll', 'product', 'add'].forEach((k) => cleanParams.delete(k));
         const qs = cleanParams.toString();
         const cleanUrl = window.location.pathname + (qs ? '?' + qs : '');
         window.history.replaceState({}, '', cleanUrl);
@@ -1652,14 +1703,47 @@ window.CCOOL_SHOP = {
       $('ccs-copy-status').textContent =
         '已開啟 LINE，請在聊天室按「送出」才算完成訂購';
     });
+
+    // 若網址帶 ?add=SKU（或 ?product=SKU&add=1），自動加入購物車並移除網址中的 add 參數防止重整重複加入
+    if (initialProductMatch && shouldAutoAdd) {
+      const p = initialProductMatch.product;
+      const opt = initialProductMatch.option;
+      const spec = opt ? opt.value : p.model;
+      const skuLabel = opt ? opt.sku : p.id;
+      const ck = p.id + SEP + spec;
+      cart[ck] = Math.min(99, (cart[ck] || 0) + 1);
+      const nextParams = new URLSearchParams(window.location.search);
+      nextParams.delete('add');
+      if (!nextParams.get('product')) nextParams.set('product', skuLabel);
+      const nextQs = nextParams.toString();
+      window.history.replaceState({}, '', window.location.pathname + (nextQs ? '?' + nextQs : ''));
+      setTimeout(() => {
+        notify(`已自動加入購物車：${skuLabel} ${formatDisplayName(p)} (${spec})`);
+      }, 300);
+    }
+
     renderProducts();
     renderCart();
 
     if (hasInitialFilter && urlParams.get('scroll') !== '0') {
       setTimeout(() => {
+        if (initialProductMatch) {
+          const card = root.querySelector(`[data-product-card="${initialProductMatch.product.id}"]`);
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            card.style.transition = 'box-shadow 0.35s ease, border-color 0.35s ease';
+            card.style.borderColor = '#d8c6a5';
+            card.style.boxShadow = '0 0 0 2px #d8c6a5, 0 12px 32px rgba(216, 198, 165, 0.35)';
+            setTimeout(() => {
+              card.style.borderColor = '';
+              card.style.boxShadow = '';
+            }, 3500);
+            return;
+          }
+        }
         const prodSection = $('ccs-products');
         if (prodSection) prodSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 180);
+      }, 220);
     }
   }
   if (document.readyState === 'loading')
